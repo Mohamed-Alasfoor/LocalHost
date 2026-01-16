@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+  <head><meta charset="utf-8"><title>Chunked Upload Test (Chromium)</title></head>
+  <body>
+    <h1>Chunked Upload Test (Chromium)</h1>
+    <textarea id="data" rows="5" cols="60">Hello from chunked upload!</textarea><br/>
+    <button id="send">Send Chunked</button>
+
+    <pre id="out"></pre>
+
+    <script>
+      document.getElementById('send').onclick = async () => {
+        const encoder = new TextEncoder();
+        const userText = document.getElementById('data').value;
+
+        // Build a streaming body that arrives in multiple chunks
+        const stream = new ReadableStream({
+          start(controller) {
+            const chunks = [
+              "chunk-1\n",
+              "chunk-2\n",
+              userText + "\n",
+              "chunk-3 (final)\n"
+            ];
+            let i = 0;
+            const tick = () => {
+              if (i < chunks.length) {
+                controller.enqueue(encoder.encode(chunks[i]));
+                i++;
+                setTimeout(tick, 200);
+              } else {
+                controller.close();
+              }
+            };
+            tick();
+          }
+        });
+
+        // IMPORTANT: duplex: 'half' must be a top-level fetch option (not in headers)
+        // Do NOT set Content-Length manually.
+        const res = await fetch("/py/echo.py", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: stream,
+          duplex: "half"
+        });
+
+        const text = await res.text();
+        document.getElementById("out").textContent = text;
+      };
+    </script>
+  </body>
+</html>
